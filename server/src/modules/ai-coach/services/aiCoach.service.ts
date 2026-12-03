@@ -1,9 +1,10 @@
 
-import { GoogleGenAI } from "@google/genai";
+import type { GoogleGenAI } from "@google/genai" with { "resolution-mode": "import" };
 
 import {
   AICoachConversation
 } from "../../../models";
+
 import type { AICoachMessage } from "../../../models/AICoachConversation";
 
 import { AppError } from "../../../utils/AppError";
@@ -20,7 +21,7 @@ interface SendAIMessageInput {
 }
 
 // Gemini client
-const getGeminiClient = (): GoogleGenAI => {
+const getGeminiClient = async (): Promise<GoogleGenAI> => {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
@@ -29,6 +30,8 @@ const getGeminiClient = (): GoogleGenAI => {
       500
     );
   }
+
+  const { GoogleGenAI } = await import("@google/genai");
 
   return new GoogleGenAI({ apiKey });
 };
@@ -69,7 +72,7 @@ export const sendAIMessage = async ({
     }
 
     // 2. Initialize Gemini
-    const gemini = getGeminiClient();
+    const gemini = await getGeminiClient();
 
     // 3. Fetch user fitness context
     const userContext = await getAIUserContext(userId);
@@ -100,128 +103,83 @@ export const sendAIMessage = async ({
     // 6. Keep latest 20 messages for AI context
     const recentMessages = existingMessages.slice(-20);
 
-    // 7. System prompt
-    const systemPrompt = `
-You are FitGenius AI, an intelligent personal fitness coach.
-
-YOUR RESPONSIBILITIES:
-1. Help users achieve their fitness goals.
-2. Provide practical workout recommendations.
-3. Help users understand nutrition and calories.
-4. Explain protein, carbohydrates and fats.
-5. Analyze fitness progress using available user data.
-6. Recommend sustainable fitness habits.
-7. Encourage consistency and healthy lifestyle choices.
-
-USER FITNESS DATA:
-${JSON.stringify(userContext, null, 2)}
-
-IMPORTANT RULES:
-- Use the provided fitness data when relevant.
-- Never invent missing user information.
-- Clearly mention when information is unavailable.
-- Give practical and understandable answers.
-- Avoid crash diets and extreme workouts.
-- Never diagnose medical conditions.
-- Encourage professional medical advice for medical concerns.
-- Keep answers structured and conversational.
-- Be supportive, accurate and motivating.
-`;
-
-    // 8. Prepare Gemini conversation history
-    const chatHistory = recentMessages.map((item) => ({
+    // 7. Build conversation history
+    const history = recentMessages.map((item) => ({
       role: item.role === "assistant" ? "model" : "user",
       parts: [{ text: item.content }],
     }));
 
-    // 9. Generate AI response
-    const response = await gemini.models.generateContent({
-      model:
-        process.env.GEMINI_CHAT_MODEL ||
-        "gemini-2.5-flash",
-
-      contents: [
-        ...chatHistory,
-        {
-          role: "user",
-          parts: [{ text: message.trim() }],
-        },
-      ],
-
+    // 8. Generate AI response
+    const chat = gemini.chats.create({
+      model: process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash",
+      history,
       config: {
-        systemInstruction: systemPrompt,
-        temperature: 0.7,
-        maxOutputTokens: 1200,
+        systemInstruction: `
+You are FitGenius AI Coach, a helpful fitness and nutrition assistant.
+
+Use the user's fitness information when relevant.
+
+User fitness context:
+${JSON.stringify(userContext)}
+
+Provide practical, safe, personalized fitness and nutrition guidance.
+Do not diagnose medical conditions.
+        `.trim(),
       },
     });
 
-    const aiReply = response.text?.trim();
+    const response = await chat.sendMessage({
+      message: message.trim(),
+    });
 
-    if (!aiReply) {
-      throw new Error(
-        "Gemini returned an empty response"
-      );
-    }
+    const assistantMessage =
+      response.text?.trim() ||
+      "I'm sorry, I couldn't generate a response. Please try again.";
 
-    // 10. Create updated conversation messages
-    const updatedMessages: ChatMessage[] = [
-      ...existingMessages,
+    // 9. Save conversation messages
+   const updatedMessages: ChatMessage[] = [
+  ...existingMessages,
+  {
+    role: "user",
+    content: message.trim(),
+    createdAt: new Date().toISOString(),
+  },
+  {
+    role: "assistant",
+    content: assistantMessage,
+    createdAt: new Date().toISOString(),
+  },
+];
 
-      {
-        role: "user",
-        content: message.trim(),
-        createdAt: new Date().toISOString(),
-      },
-
-      {
-        role: "assistant",
-        content: aiReply,
-        createdAt: new Date().toISOString(),
-      },
-    ];
-
-    // 11. Create or update conversation after successful AI response
-    if (!conversation) {
+    // 10. Create or update conversation
+    if (conversation) {
+      await conversation.update({
+        messages: updatedMessages,
+      });
+    } else {
       conversation = await AICoachConversation.create({
         userId,
         title: generateConversationTitle(message),
         messages: updatedMessages,
       });
-    } else {
-      conversation.messages = updatedMessages;
-      await conversation.save();
     }
 
-    // 12. Return result
     return {
       conversationId: conversation.id,
       title: conversation.title,
-      reply: aiReply,
+      message: assistantMessage,
       messages: updatedMessages,
     };
-
   } catch (error) {
     if (error instanceof AppError) {
       throw error;
     }
 
-    console.error("AI Coach service error:", {
-      message:
-        error instanceof Error
-          ? error.message
-          : String(error),
-
-      stack:
-        error instanceof Error
-          ? error.stack
-          : undefined,
-
-      error,
-    });
+    console.error("AI Coach error:", error);
 
     throw new AppError(
       "Failed to generate AI Coach response",
-      502
+      500
     );
   }
 };
