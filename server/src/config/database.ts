@@ -12,21 +12,29 @@ export const sequelize = new Sequelize({
   username: env.DB_USER,
   password: env.DB_PASSWORD,
 
-  logging: env.NODE_ENV === "development"
-    ? console.log
-    : false,
+  logging:
+    env.NODE_ENV === "development"
+      ? console.log
+      : false,
 
   timezone: "+00:00",
 
   pool: {
-    max: 10,
+    max: 5,
     min: 0,
     acquire: 30000,
     idle: 10000
   },
 
   dialectOptions: {
-    charset: "utf8mb4"
+    charset: "utf8mb4",
+    ...(env.NODE_ENV === "production"
+      ? {
+          ssl: {
+            rejectUnauthorized: true
+          }
+        }
+      : {})
   },
 
   define: {
@@ -38,5 +46,5 @@ export const sequelize = new Sequelize({
 export const connectDatabase = async (): Promise<void> => {
   await sequelize.authenticate();
 
-  console.log("MySQL connection established successfully.");
+  console.log("MySQL/TiDB connection established successfully.");
 };

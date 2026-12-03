@@ -17,8 +17,8 @@ const envSchema = z.object({
   DB_USER: z.string().min(1),
   DB_PASSWORD: z.string().min(1),
 
-  REDIS_URL: z.string().url(),
-  CHROMA_URL: z.string().url(),
+REDIS_URL: z.string().url().default("redis://localhost:6379"),
+CHROMA_URL: z.string().url().default("http://localhost:8000"),
 
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
