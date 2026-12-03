@@ -1,8 +1,10 @@
-@'
-# Environment secrets
+﻿# Environment secrets
 **/.env
 **/.env.*
 !**/.env.example
+
+# Database backups
+fitgenius_db_backup.sql
 
 # Dependencies
 **/node_modules/
@@ -28,4 +30,3 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
-'@ | Set-Content .gitignore
