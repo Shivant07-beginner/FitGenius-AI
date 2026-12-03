@@ -1,41 +1,31 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+@'
+# Environment secrets
+**/.env
+**/.env.*
+!**/.env.example
 
-# dependencies
-node_modules/
+# Dependencies
+**/node_modules/
 
-# Expo
-.expo/
-dist/
-web-build/
-expo-env.d.ts
+# Build outputs
+**/dist/
+**/build/
+**/.expo/
+**/.next/
+**/coverage/
 
-# Native
-.kotlin/
-*.orig.*
-*.jks
-*.p8
-*.p12
-*.key
-*.mobileprovision
+# Logs
+*.log
+logs/
 
-# Metro
-.metro-health-check*
+# Archives
+*.zip
 
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
+# OS files
 .DS_Store
-*.pem
+Thumbs.db
 
-# local env files
-.env*.local
-
-# typescript
-*.tsbuildinfo
-
-# generated native folders
-/ios
-/android
+# IDE
+.vscode/
+.idea/
+'@ | Set-Content .gitignore
